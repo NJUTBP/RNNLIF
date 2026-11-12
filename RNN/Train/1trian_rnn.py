@@ -1,0 +1,98 @@
+import numpy as np
+import torch.cuda
+import os
+from utils import generate_run_ID
+from place_cells import PlaceCells
+from trajectory_generator import TrajectoryGenerator
+from model import RNN
+
+from trainer import Trainer
+
+import argparse
+current_dir = os.path.dirname(os.path.abspath(__file__))
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--save_dir',
+                    # default='/mnt/fs2/bsorsch/grid_cells/models/',
+                    # default='models/',
+                    default=os.path.join(current_dir, 'models'),
+                    help='directory to save trained models')
+parser.add_argument('--n_epochs',
+                    default=300,
+                    help='number of training epochs')
+parser.add_argument('--n_steps',
+                    default=200,
+                    help='batches per epoch')  # 100
+parser.add_argument('--batch_size',  # 100
+                    default=100,
+                    help='number of trajectories per batch')  # 200
+parser.add_argument('--sequence_length',  # 20
+                    default=20,
+                    help='number of steps in trajectory')
+parser.add_argument('--learning_rate',
+                    default=2e-4,  # 2e-4
+                    help='gradient descent learning rate')
+parser.add_argument('--Np',
+                    default=512,
+                    help='number of place cells')
+parser.add_argument('--Ng',
+                    default=2048,
+                    help='number of grid cells')  # 2048
+parser.add_argument('--place_cell_rf',
+                    default=0.12,
+                    help='width of place cell center tuning curve (m)')
+parser.add_argument('--surround_scale',
+                    default=2,
+                    help='if DoG, ratio of sigma2^2 to sigma1^2')
+parser.add_argument('--RNN_type',
+                    default='RNN',
+                    help='RNN or LSTM')
+parser.add_argument('--activation',
+                    default='relu',
+                    help='recurrent nonlinearity')
+parser.add_argument('--weight_decay',
+                    default=2e-5,  # 2e-5
+                    help='strength of weight decay on recurrent weights')
+parser.add_argument('--DoG',
+                    default=True,
+                    help='use difference of gaussians tuning curves')
+parser.add_argument('--periodic',
+                    default=False,
+                    help='trajectories with periodic boundary conditions')
+parser.add_argument('--box_width',
+                    default=2.2,
+                    help='width of training environment')
+parser.add_argument('--box_height',
+                    default=2.2,
+                    help='height of training environment')
+parser.add_argument('--device',
+                    default='cuda' if torch.cuda.is_available() else 'cpu',
+                    help='device to use for training')
+parser.add_argument('--n',
+                    default=1,
+                    )
+options = parser.parse_args()
+# options.run_ID = generate_run_ID(options)
+
+
+for i in [4]:  # [0,1,2,3,4]
+    # for i in [128,256,384,512]:
+    # for i in [1e-4,2e-4]:
+    for j in [0]:
+        # for j in [1e-5,2e-5,4e-5]:
+        options.n = i
+        # options.batch_size=i
+        # options.sequence_length=i
+        # options.learning_rate=i
+        # options.weight_decay=j
+
+        options.run_ID = generate_run_ID(options)
+        print(f'Using device: {options.device}')
+        place_cells = PlaceCells(options)
+        model = RNN(options, place_cells)
+        # Put model on GPU if using GPU
+        model = model.to(options.device)
+        trajectory_generator = TrajectoryGenerator(options, place_cells)
+        trainer = Trainer(options, model, trajectory_generator)
+        # Train
+        trainer.train(n_epochs=options.n_epochs, n_steps=options.n_steps)
